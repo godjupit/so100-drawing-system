@@ -1,0 +1,35 @@
+{
+  "pen_offset_g": [
+    -0.00926,
+    0.0207,
+    -0.12051
+  ],
+  "roll_ticks": 1079,
+  "approach_z": -0.9,
+  "mount": "re-taped 2026-12-21: pen 122 mm, vertical at pitch_sum 7280, gripper 2174",
+  "plane": {
+    "a": -0.045,
+    "b": 0.0,
+    "c": 0.0
+  },
+  "press": 0.0015,
+  "lift": 0.012,
+  "draw_speed": 0.02,
+  "center": [
+    0.175,
+    0.0
+  ],
+  "grid_half": [
+    0.04,
+    0.045
+  ],
+  "surface_x0": 0.19,
+  "pitch_sum": 7230,
+  "hover_h": 0.018,
+  "box_half": [
+    0.045,
+    0.075
+  ],
+  "grip_goal": 2174,
+  "rot_deg": 0.0
+}

@@ -1,0 +1,289 @@
+% !TEX program = xelatex
+% 多媒体期末大作业 · 单栏实验报告
+% 依赖 ElegantPaper 与中文 TeX 环境。在文件所在目录运行两次 xelatex report.tex。
+\documentclass[lang=cn,a4paper,newtx]{elegantpaper}
+\usepackage{float}
+\SetSymbolFont{operators}{normal}{OT1}{ntxtlf}{m}{n}
+\SetMathAlphabet{\mathbf}{normal}{OT1}{ntxtlf}{b}{n}
+\definecolor{captionink}{HTML}{4B4B4B}
+\DeclareCaptionFont{reportcaption}{\fontsize{8}{10}\selectfont\color{captionink}}
+\captionsetup{font=reportcaption,labelfont=bf,textfont=normalfont}
+\newcommand{\figurenote}[1]{\par\smallskip{\raggedright\fontsize{7.5}{9.5}\selectfont\color{captionink}#1\par}}
+\title{基于分层控制架构的机械臂绘图系统设计与实现}
+\author{\fontsize{12}{15}\selectfont 学号\enspace \underline{\hspace{22mm}}\qquad 姓名\enspace \underline{\hspace{17mm}}}
+\date{}
+\IfFontExistsTF{Consolas}
+  {\setmonofont{Consolas}}
+  {\setmonofont{lmmono10-regular.otf}}
+
+\geometry{top=16mm,bottom=18mm,left=21mm,right=21mm,footskip=10mm}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+\hypersetup{hidelinks,bookmarksdepth=3}
+\linespread{1.30}
+\setlength{\parskip}{4pt}
+\setlength{\intextsep}{5pt}
+\captionsetup{labelsep=quad,skip=4pt}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}
+  {7pt}{3pt}{\normalfont\Large\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}
+  {4pt}{2pt}{\normalfont\large\bfseries}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{\z@}
+  {4pt}{2pt}{\normalfont\normalsize\bfseries}}
+\renewcommand{\@seccntformat}[1]{\csname the#1\endcsname\enspace}
+\renewcommand{\@maketitle}{\begin{center}
+{\LARGE\bfseries\@title\par}\vspace{5pt}
+{\@author\par}\end{center}}
+\makeatother
+\pagestyle{plain}
+\begin{document}
+\raggedbottom
+\maketitle
+\thispagestyle{plain}
+\begingroup
+\fontsize{10.5}{13.8}\selectfont
+\setlength{\parskip}{4pt}
+\section{摘要}
+
+本文设计并实现了一套基于分层控制的 SO-100 机械臂绘图系统。上层可根据线稿预先规划整幅图的笔顺，也可由 Skydive 结合双相机画面和控制台状态逐步选择动作。底层统一完成轨迹插值、逆运动学求解和水平误差补偿。对房屋线稿的离线复算表明，笔顺优化使笔间空移距离缩短了 27.6\%。在视觉引导实验中，机械臂完成了 9~笔绘制。
+
+\section{相关工作}
+
+机器人绘图要求笔尖在持续接触纸面的同时沿目标轨迹运动。纸面摩擦和笔尖形变会使墨迹偏离预定路径。围绕笔画生成与轨迹执行，已有研究主要采用以下三类方法。
+
+\noindent\textbf{几何规划与显式控制。}Calinon 等\textsuperscript{\hyperlink{paper1}{[1]}}按轮廓长度安排笔顺，利用三次样条平滑轨迹，再通过逆运动学求解关节角度。Tresset 和 Leymarie\textsuperscript{\hyperlink{paper2}{[2]}}在肖像机器人 Paul 中引入视觉反馈，根据已有画迹逐步修正素描。前者便于检查规划路径，后者进一步考虑了纸面上的实际结果。
+
+\noindent\textbf{学习与可微优化。}Sun 等\textsuperscript{\hyperlink{paper3}{[3]}}通过示教使书法机器人学习毛笔的运笔动作。Huang 等\textsuperscript{\hyperlink{paper4}{[4]}}结合神经渲染器与基于模型的深度强化学习，在数字画布上规划笔画。Schaldenbrand 等\textsuperscript{\hyperlink{paper5}{[5]}}提出的 FRIDA 用真实笔触训练可微渲染器，并根据画布变化调整后续笔画。
+
+\noindent\textbf{大模型驱动的机器人控制。}视觉—语言—动作模型（VLA）RT-2\textsuperscript{\hyperlink{paper6}{[6]}} 将控制动作编码为离散词元，学习从图像和语言指令到动作的映射。\mbox{Code as Policies}\textsuperscript{\hyperlink{paper7}{[7]}} 则利用大语言模型（LLM）生成控制程序，通过调用感知接口和运动原语完成任务。
+
+\section{系统设计与实现}
+
+\subsection{系统总体架构}
+
+如图~\ref{fig:layers} 所示，上层确定笔画的起止位置和抬落笔时机，底层将目标路径转换为关节指令。线稿规划预先生成有序笔画，逐笔交给控制器。视觉引导逐次指定动作，由控制台根据当前笔位和目标点构造线段。两种策略在行笔时都调用同一轨迹执行函数 \texttt{Plotter.path()}。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.99\linewidth]{figures/00-layered-control.pdf}
+\caption{分层控制架构。上层按笔画或按指令生成目标路径，底层依据关节读数修正水平位置。}\label{fig:layers}
+\end{figure}
+
+\par\endgroup
+\clearpage
+\linespread{1.12}\selectfont
+\setlength{\parskip}{1pt}
+\setlength{\intextsep}{5pt}
+
+\subsection{基于线稿规划的上层控制}
+
+系统根据中文物体名称检索 Iconify 的 SVG 线稿，也可读取内置线稿或本地图像。缩放和可达性检查完成后，用户确认预览，程序逐笔调用 \texttt{Plotter.stroke()} 完成空移、落笔、行笔和抬笔。
+
+\noindent\textbf{图像处理优化。}对细线位图提取骨架，对粗线位图提取轮廓，对 SVG 直接解析路径。随后用 RDP 算法简化折线，拼接端点间距小于 0.6~mm 的非闭合笔画。
+
+\noindent\textbf{笔画顺序优化。}采用贪心最近邻算法，每次从剩余笔画中选择距当前位置最近的端点起笔。若终点更近，则反向绘制该笔画，缩短抬笔后的空移距离。
+
+\noindent\textbf{转角与闭合处处理。}对转角大于 $60^\circ$ 的路径，程序在拐点抬笔，再从该点起笔，减少连续转向造成的圆角。对没有锐角的闭合曲线，沿起始段多画 5~mm，以减小首尾缺口。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{figures/01-system-flow.pdf}
+\caption{线稿规划策略。以内置线稿 \texttt{house2} 为例，先确定整体笔顺，再由底层控制器执行。}\label{fig:planned}
+\end{figure}
+
+\subsection{基于 Skydive 视觉引导的上层控制}
+
+控制台通过 OpenCV 采集夹爪相机和桌面相机的画面，分别展示笔尖附近和整个工作区。Skydive\textsuperscript{\hyperlink{paper8}{[8]}} 结合画面与控制台状态，逐步下发移动、落笔或抬笔指令。抬笔时移动对应空移，落笔时移动则沿直线绘制。
+
+以图~\ref{fig:guided} 的屋顶左斜边为例，落笔后从（\(-26\)，10.5）mm 移至（0，27.5）mm。控制台先按不超过 1~mm 的间距生成路径点，底层再插值执行。返回的坐标来自指令，墨迹需结合画面判断。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{figures/02-skydive-flow.pdf}
+\caption{视觉引导策略。相机画面用于选择动作，虚线表示控制台返回状态，右侧为实机绘制与纸面实拍。}\label{fig:guided}
+\end{figure}
+
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{3pt}
+\subsection{共用的底层运动控制}
+
+以绘图区中心为原点，纸面坐标 $u$ 向右、$v$ 远离底座，单位为毫米。若中心在机器人坐标系中的位置为 $(x_0,y_0)$，则 $x=x_0+v/1000$、$y=y_0-u/1000$，单位为米。笔尖高度由纸面高度和抬落笔状态确定。
+
+\subsubsection{运动平滑优化}
+
+\noindent\textbf{平滑启停。}移至悬停位或返回休息位时，控制器按归一化时间 $t\in[0,1]$ 对关节角做三次插值。
+\[
+s(t)=3t^2-2t^3,\qquad s'(t)=6t(1-t).
+\]
+
+由于 $s'(0)=s'(1)=0$，关节目标速度在起止时刻均为零，机械臂逐渐加速、减速，减小启停冲击。
+
+\noindent\textbf{连续行笔。}控制器以 50~Hz 更新轨迹，每个周期为 20~ms。行笔速度设为 20~mm/s，相邻目标点的间距不超过 0.4~mm。例如，40~mm 的直线至少分为 100~段。求解逆运动学时，以上一次求得的关节角为初值，同时约束夹爪俯仰角并固定手腕滚转角，减少相邻目标点之间的姿态突变。
+
+\clearpage
+\linespread{1.12}\selectfont
+\setlength{\parskip}{1pt}
+\setlength{\intextsep}{5pt}
+\subsubsection{轨迹跟踪误差控制}
+
+机械臂受重力和摩擦影响，笔尖可能出现整体偏移或沿行笔方向滞后。为此，系统在关节位置控制之外增加笛卡尔空间外环，利用方向前馈补偿可预估的偏差，再根据编码器反馈修正剩余误差。
+
+\noindent\textbf{方向前馈。}由历史日志估计稳定偏差，将水平积分补偿初值设为 $\mathbf I_0=(4.9,-0.5)^{\top}$~mm。令 $\mathbf p_k$ 为水平目标位置，$\mathbf u_k$ 为水平运动方向的单位向量，无水平位移时取零。行笔时，控制器根据方向计算前馈量 $\mathbf G\mathbf u_k$，将修正后的目标位置送入逆运动学求解器。
+\[
+\mathbf p_k^{\mathrm{cmd}}=\mathbf p_k+\mathbf G\mathbf u_k+\mathbf I_k+K_p\mathbf e_{k-1},\qquad
+\mathbf G=\begin{bmatrix}0.36&-0.15\\0.25&1.51\end{bmatrix}\,\mathrm{mm}.
+\]
+
+\noindent\textbf{编码器反馈与积分限幅。}控制器读取 1–4~号关节的编码器，通过正运动学估算笔尖水平位置 $\hat{\mathbf p}_k$。每段的首个周期以当前目标为参考，此后用上一周期的目标计算误差 $\mathbf e_k=\mathbf p_{k-1}-\hat{\mathbf p}_k$。行笔时，控制器逐轴更新积分项，用于下一周期的补偿。
+\[
+\mathbf I_{k+1}=\mathbf I_0+\operatorname{clip}\!\left(\mathbf I_k-\mathbf I_0+K_i\mathbf e_k,\,-4,\,4\right).
+\]
+
+式中位移量以毫米计。行笔时 $K_p=0$、$K_i=0.12$，每轴积分补偿量相对初值最多变化 4~mm。普通静止阶段暂停积分，避免关节受静摩擦阻滞时误差持续累积，导致恢复运动时突然跳动。
+
+\noindent\textbf{落笔与收笔。}落笔的最后 4~mm 和抬笔的最初 4~mm 均以 12~mm/s 运行。落笔时先下探至目标高度以下 1.5~mm，再回升至目标高度，以减轻静摩擦造成的落笔不足。收笔时在终点停留约 0.25~s，继续积分。停留及慢速抬笔期间采用 $K_p=0.5$、$K_i=0.25$，抑制水平漂移和拖尾。下探对墨迹连续性的影响还需单独验证。
+
+\section{实验与结果分析}
+
+\subsection{底层运动控制精度实验}
+
+\noindent\textbf{圆周跟踪。}选取 11 月 29 日三次半径为 8~mm 的画圆记录，开环时关闭笔尖位置外环，闭环时启用该外环。每圈取 144~个对应的行笔采样点，按同一时刻目标位置与编码器估算位置的水平距离计算均方根误差（RMSE）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.99\linewidth]{figures/04-circle-tracking.pdf}
+\caption{圆周跟踪结果。各图以本次目标圆心为原点，坐标尺度相同。实线为正运动学估算的轨迹。}\label{fig:circle}
+\end{figure}
+
+如图~\ref{fig:circle} 所示，开环的水平跟踪 RMSE 为 6.36~mm，两次闭环分别为 1.23~mm 和 1.08~mm。按未舍入值计算，分别比开环低 80.6\% 和 83.0\%。三次绘制的圆心位置不同，误差降幅也可能受到机械臂工作位置的影响。
+
+两次闭环记录的整体偏移较小，相邻采样间的误差变化却更大。对相邻时刻的水平误差向量作差，再对差向量的模长求均方根，开环和两次闭环分别得到 0.38、0.52 和 0.54~mm。该指标无法直接反映笔尖的振动幅度。
+
+\noindent\textbf{不同图案的跟踪结果。}表~\ref{tab:tasks} 汇总了四次闭环绘图记录。水平跟踪 RMSE 在 0.74~至 0.99~mm 之间。编码器只能反映关节运动，无法直接测量受力弯曲后的笔尖位置，因此还需结合纸面墨迹评价绘图质量。
+
+\begin{table}[H]
+\centering\small
+\caption{不同绘图任务的水平跟踪误差}\label{tab:tasks}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+绘图任务 & 目标高度（mm） & 采样点数 & RMSE（mm） & 最大误差（mm） \\
+\midrule
+小房子 & $-52.5$ & 712 & 0.79 & 2.07 \\
+放大版细节房子 \texttt{house2} & $-46.5$ & 1923 & 0.80 & 2.47 \\
+80 mm 方框加圆 & $-51.5$ & 1389 & 0.74 & 2.49 \\
+猫 & $-51.5$ & 1298 & 0.99 & 3.09 \\
+\bottomrule
+\end{tabular*}
+\figurenote{每项取一次绘制记录，仅统计达到表中目标高度的指令采样点。小房子与表~\ref{tab:house} 中的连续绘制为同一次实验。}
+\end{table}
+
+\clearpage
+\linespread{1.19}\selectfont
+\setlength{\parskip}{2pt}
+\setlength{\intextsep}{6pt}
+\subsection{线稿规划绘图实验}
+
+\noindent\textbf{路径简化与笔顺。}对 \(60\,\mathrm{mm}\times60\,\mathrm{mm}\) 的 \texttt{tabler:home} 线稿进行离线复算，简化和拼接后，采样点由 241~个减至 37~个。对图~\ref{fig:planned}中 \texttt{house2} 的 20~个笔画，仅改变笔顺和绘制方向，笔间空移距离由 219.70~mm 降至 159.14~mm，缩短 27.6\%。该距离不含首笔前和末笔后的移动。
+
+\noindent\textbf{纸面绘制。}12 月 20 日，机械臂在闭环控制下三次绘制 \texttt{tabler:home}，落笔高度指令均为 \(-52.5\)~mm。第一次连续绘制，第二次固定纸张四角后重画，第三次采用早期的定长分段方案，按约 6~mm 的间隔分段，相邻段重叠 4~mm。
+
+\begin{table}[H]
+\centering\small
+\caption{不同绘制条件下的跟踪误差与纸面表现}\label{tab:house}
+\renewcommand{\arraystretch}{1.28}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrl@{}}
+\toprule
+绘制条件 & 执行笔画数 & 均方根误差（mm） & 最大误差（mm） & 纸面表现 \\
+\midrule
+连续绘制 & 2 & 0.79 & 2.07 & 左墙向内倾斜 \\
+固定纸张后重画 & 2 & 0.84 & 2.19 & 墙线仍然歪斜 \\
+按长度分段 & 46 & 0.82 & 2.29 & 墙线较直，接笔处有锯齿 \\
+\bottomrule
+\end{tabular*}
+\figurenote{仅统计目标高度为 \(-52.5\)~mm 的采样点，三次绘制按表中顺序分别取 712、712 和 1750~个点。}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.324\linewidth,trim=145bp 375bp 235bp 327bp,clip]{figures/1220_120421_17.jpg}\hfill
+\includegraphics[width=.324\linewidth,trim=150bp 389bp 266bp 349bp,clip]{figures/1220_121015_18.jpg}\hfill
+\includegraphics[width=.324\linewidth,trim=20bp 236bp 92bp 198bp,clip]{figures/1220_122558_21.jpg}
+\caption{从左至右为连续绘制、固定纸张后重画、按长度分段的纸面实拍。}\label{fig:house}
+\end{figure}
+
+表~\ref{tab:house} 和图~\ref{fig:house} 显示，固定纸张后左墙仍然倾斜。分段后墙线较直，但笔画数由 2 增至 46，接笔处出现锯齿。连续绘制和分段绘制的 RMSE 仅相差 0.03~mm。关节读数无法直接反映笔尖受力后的弯曲程度，评价成图质量还需检查纸面墨迹。
+
+
+\subsection{Skydive 视觉引导绘图实验}
+
+12 月 21 日，Skydive 通过双相机控制台指挥机械臂绘制小房子。首笔由 9~段直线组成，依次画出左墙、屋顶、右墙和带门洞的底边。轮廓宽 52~mm、高 45~mm，从发出落笔指令到抬笔完成历时 31~秒。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.94\linewidth]{figures/05-skydive-traces.pdf}
+\caption{控制台指令重建的目标轨迹与视频实拍。坐标单位为 mm，中图为首笔完成后的纸面局部。}\label{fig:traces}
+\end{figure}
+
+13:03:43 至 13:13:02，控制台共记录 112~条成功指令。90~次移动包括 81~段画线和 9~次空移。9~次落笔与 9~次抬笔构成 9~笔，其余为 2~次上电、1~次回到休息位和 1~次落笔深度调整。
+
+图~\ref{fig:traces}中首笔的指令路径闭合，实拍中门洞左侧的墨迹较淡。视频只记录了首笔，后续 8~笔的目标轨迹由指令坐标重建。
+
+\clearpage
+\linespread{1.29}\selectfont
+\setlength{\parskip}{4pt}
+\setlength{\intextsep}{9pt}
+\subsection{两种上层控制策略的比较}
+
+\begin{table}[H]
+\centering\small
+\caption{两种上层控制策略的决策过程与实验记录}\label{tab:contrast}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+比较项 & 线稿规划 & Skydive 视觉引导 \\
+\midrule
+决策依据 & 完整线稿及笔画端点 & 绘图任务、双相机画面与控制台状态 \\
+决策时机 & 落笔前确定全图笔顺 & 每条指令执行后选择下一步动作 \\
+执行单位 & 按序执行整条笔画 & 一次移动、落笔或抬笔 \\
+实验记录 & 规划路径、关节读数与纸面照片 & 指令坐标、执行回执与首笔视频 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+如表~\ref{tab:contrast} 所示，线稿规划能利用全图信息优化笔顺，视觉引导可在绘图过程中调整动作。例如，控制台在 13:08:31 将落笔深度从 3.5~mm 调至 4.0~mm。两组实验的图形与尺寸不同，视觉引导日志也缺少逐周期的关节读数，现有数据不足以比较成图精度和绘制效率。
+
+\section{总结}
+
+本文在 SO-100 上实现了线稿规划与视觉引导两种上层策略。两者共用轨迹插值、连续逆运动学与笔尖位置反馈。实验中，闭环记录的整体跟踪误差较小，但相邻采样间的误差变化仍较大，纸面轮廓也受到笔尖形变的影响。后续可在相同的笔具、纸面和目标图形下，分别测量轨迹波动、墨迹偏差和绘制时间。
+
+\section{分工}
+
+\noindent
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{33mm}p{30mm}p{91mm}@{}}
+\toprule
+学号 & 姓名 & 主要贡献 \\
+\midrule
+\rule{0pt}{16pt} & & \\
+\cmidrule{1-3}
+\rule{0pt}{16pt} & & \\
+\bottomrule
+\end{tabular*}
+\section*{参考文献}
+\begingroup
+\linespread{1.0}\fontsize{10}{14}\selectfont
+\setlength{\parskip}{5pt}\raggedright
+\newcommand{\paperref}[4]{\par\noindent\hangindent=1.8em\hangafter=1\hypertarget{paper#1}{\makebox[1.8em][l]{[#1]}}#2. \href{#3}{#4}}
+\paperref{1}{Calinon S, Epiney J, Billard A}{https://doi.org/10.1109/ICHR.2005.1573562}{A Humanoid Robot Drawing Human Portraits}[C]//2005 5th IEEE-RAS International Conference on Humanoid Robots (Humanoids). IEEE, 2005: \mbox{161–166}.
+\paperref{2}{Tresset P, Leymarie F F}{https://doi.org/10.1016/j.cag.2013.01.012}{Portrait Drawing by Paul the Robot}[J]. Computers \& Graphics, 2013, 37(5): \mbox{348–363}.
+\paperref{3}{Sun Y, Qian H, Xu Y}{https://doi.org/10.1109/IROS.2014.6943186}{Robot Learns Chinese Calligraphy from Demonstrations}[C]//2014 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS). IEEE,~2014:~\mbox{4408–4413}.
+\paperref{4}{Huang Z, Heng W, Zhou S}{https://openaccess.thecvf.com/content_ICCV_2019/papers/Huang_Learning_to_Paint_With_Model-Based_Deep_Reinforcement_Learning_ICCV_2019_paper.pdf}{Learning to Paint With Model-Based Deep Reinforcement Learning}[C]//Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV). 2019: \mbox{8709–8718}.
+\paperref{5}{Schaldenbrand P, McCann J, Oh J}{https://doi.org/10.1109/ICRA48891.2023.10160702}{FRIDA: A Collaborative Robot Painter with a Differentiable, Real2Sim2Real Planning Environment}[C]//2023 IEEE International Conference on Robotics and Automation (ICRA). IEEE,~2023:~\mbox{11712–11718}.
+\paperref{6}{Brohan A, Brown N, Carbajal J, et al}{https://arxiv.org/abs/2307.15818}{RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control}[EB/OL]. arXiv:2307.15818, 2023.
+\paperref{7}{Liang J, Huang W, Xia F, et al}{https://doi.org/10.1109/ICRA48891.2023.10160591}{Code as Policies: Language Model Programs for Embodied Control}[C]//2023 IEEE International Conference on Robotics and Automation (ICRA). IEEE,~2023:~\mbox{9493–9500}.
+\paperref{8}{OpenAI}{https://openai.com/index/meet-skydive/}{Meet Skydive}[EB/OL]. 2026-12-14.
+\par\endgroup
+\end{document}

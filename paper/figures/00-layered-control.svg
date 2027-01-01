@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="zh-CN" width="1580" height="505" viewBox="0 0 1580 505" role="img"><title>SO-100 机械臂绘图系统的分层控制架构</title>
+<rect x="0" y="0" width="1580" height="505" rx="0" fill="white" stroke="none" stroke-width="0" />
+<g id="planning">
+<rect x="5" y="5" width="755" height="153" rx="14" fill="#edf5ff" stroke="#4387ce" stroke-width="2.6" />
+<path d="M49 73 102 32 155 73 M61 70 V128 H89 V93 H115 V128 H143 V70" stroke-linejoin="round" stroke-linecap="round" stroke="#14599a" stroke-width="6" fill="none" />
+<circle cx="49" cy="73" r="5" fill="white" stroke="#14599a" stroke-width="3.2"/>
+<circle cx="102" cy="32" r="5" fill="white" stroke="#14599a" stroke-width="3.2"/>
+<circle cx="155" cy="73" r="5" fill="white" stroke="#14599a" stroke-width="3.2"/>
+<circle cx="61" cy="128" r="5" fill="white" stroke="#14599a" stroke-width="3.2"/>
+<circle cx="143" cy="128" r="5" fill="white" stroke="#14599a" stroke-width="3.2"/>
+<path d="M183 29 V134" stroke-linejoin="round" stroke-linecap="round" stroke="#92b6d8" stroke-width="2" fill="none" />
+<text x="462" y="59.15" font-size="35" font-weight="650" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#14599a" text-anchor="middle" >上层 A　线稿规划</text>
+<text x="289" y="116.41" font-size="30" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >物体名称</text>
+<path d="M370 106 407.7 106" stroke-linejoin="round" stroke-linecap="round" stroke="#14599a" stroke-width="4" fill="none" />
+<path d="M420 106 L405 98.5 405 113.5Z" fill="#14599a"/>
+<text x="504" y="116.41" font-size="30" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >提取笔画</text>
+<path d="M581 106 612.7 106" stroke-linejoin="round" stroke-linecap="round" stroke="#14599a" stroke-width="4" fill="none" />
+<path d="M625 106 L610 98.5 610 113.5Z" fill="#14599a"/>
+<text x="683" y="116.41" font-size="30" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >排序</text>
+</g>
+<g id="guided">
+<rect x="820" y="5" width="755" height="153" rx="14" fill="#fff3e6" stroke="#d98649" stroke-width="2.6" />
+<rect x="848" y="50" width="92" height="67" rx="10" fill="none" stroke="#aa4b16" stroke-width="5" />
+<path d="M940 71 977 51 977 117 940 97" stroke-linejoin="round" stroke-linecap="round" stroke="#aa4b16" stroke-width="5" fill="none" />
+<circle cx="894" cy="83" r="18" fill="none" stroke="#aa4b16" stroke-width="4.6"/>
+<path d="M1001 29 V134" stroke-linejoin="round" stroke-linecap="round" stroke="#dbb393" stroke-width="2" fill="none" />
+<text x="1286" y="59.15" font-size="35" font-weight="650" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#aa4b16" text-anchor="middle" >上层 B　Skydive 视觉引导</text>
+<text x="1101" y="115.72" font-size="28" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >双相机画面</text>
+<path d="M1183 106 1213.7 106" stroke-linejoin="round" stroke-linecap="round" stroke="#aa4b16" stroke-width="4" fill="none" />
+<path d="M1226 106 L1211 98.5 1211 113.5Z" fill="#aa4b16"/>
+<text x="1295" y="115.72" font-size="28" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >动作选择</text>
+<path d="M1364 106 1394.7 106" stroke-linejoin="round" stroke-linecap="round" stroke="#aa4b16" stroke-width="4" fill="none" />
+<path d="M1407 106 L1392 98.5 1392 113.5Z" fill="#aa4b16"/>
+<text x="1483" y="115.72" font-size="28" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >下发指令</text>
+</g>
+<g id="interface">
+<path d="M381 160 381 200 576.88 200" stroke-linejoin="round" stroke-linecap="round" stroke="#14599a" stroke-width="4.8" fill="none" />
+<path d="M590 200 L574 192 574 208Z" fill="#14599a"/>
+<path d="M1199 160 1199 200 1003.12 200" stroke-linejoin="round" stroke-linecap="round" stroke="#aa4b16" stroke-width="4.8" fill="none" />
+<path d="M990 200 L1006 208 1006 192Z" fill="#aa4b16"/>
+<text x="253" y="210.06" font-size="29" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#14599a" text-anchor="middle" >按笔画执行</text>
+<text x="1330" y="210.06" font-size="29" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#aa4b16" text-anchor="middle" >按指令执行</text>
+<rect x="594" y="169" width="392" height="62" rx="13" fill="#ffffff" stroke="#536b7e" stroke-width="2.7" />
+<text x="790" y="209.41" font-size="30" font-weight="650" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >行笔调用  Plotter.path()</text>
+<path d="M790 232 790 251.7" stroke-linejoin="round" stroke-linecap="round" stroke="#334d65" stroke-width="4.5" fill="none" />
+<path d="M790 264 L797.5 249 782.5 249Z" fill="#334d65"/>
+</g>
+<g id="motion">
+<rect x="5" y="265" width="1570" height="235" rx="15" fill="#f0f8f6" stroke="#429380" stroke-width="2.5" />
+<text x="158" y="373.15" font-size="35" font-weight="650" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#096c62" text-anchor="middle" >共用底层</text>
+<text x="158" y="421.76" font-size="31" font-weight="550" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >运动控制器</text>
+<path d="M304 290 V473" stroke-linejoin="round" stroke-linecap="round" stroke="#99c6bc" stroke-width="2.5" fill="none" />
+<rect x="346" y="298" width="247" height="78" rx="9" fill="#fff" stroke="#7aaea3" stroke-width="2.4" />
+<text x="469.5" y="346.41" font-size="30" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >轨迹插值</text>
+<path d="M596 337 645.88 337" stroke-linejoin="round" stroke-linecap="round" stroke="#334d65" stroke-width="4.4" fill="none" />
+<path d="M659 337 L643 329 643 345Z" fill="#334d65"/>
+<rect x="663" y="298" width="267" height="78" rx="9" fill="#fff" stroke="#7aaea3" stroke-width="2.4" />
+<text x="796.5" y="346.41" font-size="30" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >水平位置补偿</text>
+<path d="M933 337 982.88 337" stroke-linejoin="round" stroke-linecap="round" stroke="#334d65" stroke-width="4.4" fill="none" />
+<path d="M996 337 L980 329 980 345Z" fill="#334d65"/>
+<rect x="1000" y="298" width="229" height="78" rx="9" fill="#fff" stroke="#7aaea3" stroke-width="2.4" />
+<text x="1114.5" y="346.41" font-size="30" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >逆运动学</text>
+<path d="M1232 337 1281.88 337" stroke-linejoin="round" stroke-linecap="round" stroke="#334d65" stroke-width="4.4" fill="none" />
+<path d="M1295 337 L1279 329 1279 345Z" fill="#334d65"/>
+<rect x="1299" y="298" width="235" height="78" rx="9" fill="#fff" stroke="#7aaea3" stroke-width="2.4" />
+<text x="1416.5" y="346.41" font-size="30" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#162b42" text-anchor="middle" >舵机驱动</text>
+<text x="468" y="423.06" font-size="29" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#334d65" text-anchor="middle" >50 Hz</text>
+<text x="468" y="463.37" font-size="27" font-weight="500" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#334d65" text-anchor="middle" >步长 ≤ 0.4 mm</text>
+<path d="M1417 379 1417 442 796 442 796 393.94" stroke-linejoin="round" stroke-linecap="round" stroke="#096c62" stroke-width="4.4" fill="none" />
+<path d="M796 380 L787.5 397 804.5 397Z" fill="#096c62"/>
+<rect x="841" y="411" width="523" height="63" rx="0" fill="#f0f8f6" stroke="none" stroke-width="0" />
+<text x="1102" y="450.72" font-size="28" font-weight="600" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#096c62" text-anchor="middle" >误差积分  ←  正运动学  ←  关节读数</text>
+</g>
+</svg>

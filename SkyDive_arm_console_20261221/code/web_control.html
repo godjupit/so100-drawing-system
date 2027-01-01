@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机械臂控制台</title>
+<style>
+  :root {
+    --bg: #0e1014; --panel: #161920; --card: #1d2129; --line: #2b313c;
+    --text: #e9ecf1; --muted: #98a1b0; --accent: #4f8cff; --ok: #2fbf71;
+    --warn: #f0a020; --danger: #e5484d; --ink: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; }
+  #app { display: grid; grid-template-columns: minmax(0, 1fr) 440px; height: 100vh; }
+
+  /* ---------- 左：相机（服务端读，上下排） ---------- */
+  #cam-pane { position: relative; min-width: 0; min-height: 0; border-right: 1px solid var(--line); display: grid; gap: 4px; background: #000; }
+  .tile { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: #000; }
+  .tile-bar { display: flex; gap: 8px; align-items: center; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; }
+  .tile-bar b { font-size: 14px; }
+  .tile-bar .name { color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-bar button { padding: 3px 10px; font-size: 12px; }
+  .tile-view { position: relative; flex: 1; min-height: 0; }
+  .tile-view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .tile-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 20px; }
+  #cam-hud { position: absolute; left: 12px; top: 12px; padding: 6px 10px; border-radius: 6px; z-index: 2;
+    background: rgba(0,0,0,.62); font: 14px/1.35 Consolas, "Microsoft YaHei UI", monospace; }
+  #cam-hud .pen-down { color: var(--ink); font-weight: 700; }
+
+  /* ---------- 右：控制 ---------- */
+  #panel { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); }
+  header { display: flex; align-items: center; gap: 8px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.sim { color: var(--warn); border-color: var(--warn); }
+  .badge.real { color: var(--ok); border-color: var(--ok); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .06em; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+
+  button, select, input { font: inherit; color: var(--text); }
+  button { background: #2a303b; border: 1px solid #3b4352; border-radius: 8px; padding: 9px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #353c49; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  select, input { background: #11141a; border: 1px solid #3b4352; border-radius: 6px; padding: 6px 8px; }
+  input[type=number] { width: 100%; }
+
+  #status-line { font-size: 15px; min-height: 22px; }
+  #error-line { color: #ff8a8d; margin-top: 6px; display: none; }
+  #busy-line { color: var(--accent); font-size: 13px; margin-top: 4px; min-height: 18px; }
+  .kv { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; color: var(--muted); font-size: 13px; }
+  .kv b { color: var(--text); font-weight: 600; }
+
+  #btn-start { background: #1f4fa8; border-color: #2c64cc; font-weight: 600; }
+  #btn-start:hover:not(:disabled) { background: #275cc2; }
+  #btn-stop { width: 100%; padding: 14px; font-size: 19px; font-weight: 700; background: #a8262b; border-color: #d2373d; }
+  #btn-stop:hover { background: #c22e34; }
+
+  .steps { display: flex; gap: 6px; margin-bottom: 8px; }
+  .steps button { flex: 1; padding: 6px 0; }
+  .steps button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .pad button { height: 66px; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .pad button .ar { font-size: 22px; line-height: 1; }
+  .pad button.main .ar { font-size: 26px; }
+  .pad #btn-center { font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+  .pen-row button { height: 52px; font-size: 16px; }
+  .pen-row button.on { outline: 2px solid var(--ink); background: #3b3420; }
+  #btn-pen-down.on { outline-color: var(--ink); }
+  .press-row { margin-top: 8px; }
+  .press-row span { text-align: center; color: var(--muted); font-size: 13px; }
+
+  #map { width: 100%; display: block; background: #0f1218; border-radius: 6px; cursor: crosshair; }
+  #logs { font: 12px/1.45 Consolas, monospace; color: var(--muted); max-height: 140px; overflow-y: auto; white-space: pre-wrap; }
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px;
+    background: #2a303b; border: 1px solid #3b4352; box-shadow: 0 6px 24px rgba(0,0,0,.4); display: none; max-width: 70vw; z-index: 9; }
+  #toast.err { border-color: var(--danger); color: #ffb3b5; }
+  kbd { font: 11px Consolas, monospace; padding: 0 4px; border: 1px solid #4a5263; border-radius: 3px; color: var(--text); }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- ===================== 左：相机画面 ===================== -->
+  <section id="cam-pane" aria-label="相机画面">
+    <div class="tile-msg" id="cam-none">正在找相机…</div>
+  </section>
+
+  <!-- ===================== 右：控制按键 ===================== -->
+  <aside id="panel" aria-label="机械臂控制">
+    <header>
+      <h1>机械臂控制台</h1>
+      <span id="mode-badge" class="badge">连接中…</span>
+    </header>
+
+    <div class="card" aria-live="polite">
+      <div id="status-line">连接中…</div>
+      <div id="busy-line"></div>
+      <div id="error-line"></div>
+      <div class="kv">
+        <span>电源 <b id="kv-power">—</b></span>
+        <span>笔 <b id="kv-pen">—</b></span>
+        <span>位置 <b id="kv-pos">—</b></span>
+        <span>落笔深度 <b id="kv-press">—</b></span>
+        <span>最高温度 <b id="kv-temp">—</b></span>
+      </div>
+    </div>
+
+    <div class="row">
+      <button id="btn-start" data-cmd="start">上电 · 到中心</button>
+      <button id="btn-rest" data-cmd="rest">休息 · 放松关节</button>
+    </div>
+    <button id="btn-stop" aria-label="急停">■ 急停 <span style="font-size:13px;font-weight:400">(Esc)</span></button>
+
+    <div class="card">
+      <h2>移动（每次步长）</h2>
+      <div class="steps" id="steps" role="radiogroup" aria-label="步长">
+        <button data-step="1">1 mm</button><button data-step="2">2 mm</button><button data-step="5">5 mm</button>
+        <button data-step="10">10 mm</button><button data-step="20">20 mm</button>
+      </div>
+      <div class="pad">
+        <button class="mv" id="btn-fl" data-du="-1" data-dv="1"><span class="ar">↖</span>左前</button>
+        <button class="mv main" id="btn-f" data-du="0" data-dv="1"><span class="ar">↑</span>前</button>
+        <button class="mv" id="btn-fr" data-du="1" data-dv="1"><span class="ar">↗</span>右前</button>
+        <button class="mv main" id="btn-l" data-du="-1" data-dv="0"><span class="ar">←</span>左</button>
+        <button id="btn-center" data-cmd="center"><span class="ar">◎</span>抬笔回中心</button>
+        <button class="mv main" id="btn-r" data-du="1" data-dv="0"><span class="ar">→</span>右</button>
+        <button class="mv" id="btn-bl" data-du="-1" data-dv="-1"><span class="ar">↙</span>左后</button>
+        <button class="mv main" id="btn-b" data-du="0" data-dv="-1"><span class="ar">↓</span>后</button>
+        <button class="mv" id="btn-br" data-du="1" data-dv="-1"><span class="ar">↘</span>右后</button>
+      </div>
+      <div class="hint">前 = 远离机械臂，后 = 靠近机械臂；左右 = 站在机械臂后面看。笔抬起时是空走，笔落下时移动就是画线。</div>
+    </div>
+
+    <div class="card">
+      <h2>笔</h2>
+      <div class="row pen-row">
+        <button id="btn-pen-up" data-cmd="pen_up">⤒ 抬笔</button>
+        <button id="btn-pen-down" data-cmd="pen_down">⤓ 落笔</button>
+      </div>
+      <div class="row press-row">
+        <button id="btn-press-light" data-press="-0.5">轻一点 0.5 mm</button>
+        <span id="press-adj">本次 ±0</span>
+        <button id="btn-press-heavy" data-press="0.5">重一点 0.5 mm</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>去指定坐标（mm，原点 = 绘图中心）</h2>
+      <div class="row">
+        <label>u 右 <input type="number" id="in-u" step="1" value="0"></label>
+        <label>v 前 <input type="number" id="in-v" step="1" value="0"></label>
+        <button id="btn-goto" style="flex:0 0 auto">前往</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>纸面小地图（虚线框 = 安全范围，点一下 = 移到那里）</h2>
+      <canvas id="map" width="400" height="250" aria-label="纸面小地图"></canvas>
+      <div class="row" style="margin-top:6px">
+        <span class="hint" style="margin:0;flex:3">黄线 = 本次画过的线</span>
+        <button id="btn-clear" data-cmd="clear_trail" style="flex:1">清空轨迹</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>日志</h2>
+      <div id="logs"></div>
+      <div class="hint">键盘：<kbd>←↑→↓</kbd> 移动 · <kbd>空格</kbd> 抬/落笔 · <kbd>H</kbd> 回中心 · <kbd>1</kbd>–<kbd>5</kbd> 步长 · <kbd>Esc</kbd> 急停</div>
+    </div>
+  </aside>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let S = null;                       // 最新状态
+let step = +(localStorage.getItem("step") || 5);
+let sending = false;
+
+// ------------------------------------------------------------------ 接口
+async function api(cmd, args = {}) {
+  if (cmd !== "stop" && sending) { toast("上一条命令还在执行", true); return; }
+  if (cmd !== "stop") sending = true;
+  render();
+  try {
+    const r = await fetch("/api/cmd", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cmd, ...args }),
+    });
+    const j = await r.json();
+    if (j.state) { S = j.state; }
+    toast(j.ok ? (j.msg || "OK") : (j.error || "失败"), !j.ok);
+    return j;
+  } catch (e) {
+    toast("连不上控制程序：终端里的 python go.py web 还开着吗？", true);
+  } finally {
+    if (cmd !== "stop") sending = false;
+    render();
+  }
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    S = await r.json();
+  } catch (e) { S = null; }
+  render();
+}
+setInterval(poll, 400);
+poll();
+
+// ------------------------------------------------------------------ 界面
+let toastTimer = 0;
+function toast(msg, err) {
+  const t = $("toast");
+  t.textContent = msg; t.className = err ? "err" : ""; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = "none"), err ? 5000 : 2200);
+}
+
+const PEN = { up: "抬起", down: "落下（移动会画线）", mid: "在半空" };
+function render() {
+  const ok = !!S;
+  $("mode-badge").textContent = !ok ? "未连接" : (S.sim ? "模拟（不动真机）" : "真机 COM3");
+  $("mode-badge").className = "badge " + (!ok ? "" : (S.sim ? "sim" : "real"));
+  if (!ok) { $("status-line").textContent = "连不上控制程序：在终端运行 python go.py web"; }
+  else {
+    $("status-line").textContent = S.msg || "";
+    $("error-line").style.display = S.error ? "block" : "none";
+    $("error-line").textContent = S.error ? "⚠ " + S.error : "";
+    const ar = S.auto_rest_s ? Math.max(0, S.auto_rest_s - S.idle_s) : 0;
+    $("busy-line").textContent = S.busy ? `执行中：${S.busy} …（可以随时按急停）`
+      : (S.powered && S.auto_rest_s ? `空闲 ${fmtS(S.idle_s)}，${fmtS(ar)} 后自动回休息位` : "");
+    $("kv-power").textContent = S.powered ? "已上电" : "未上电（关节放松）";
+    $("kv-pen").textContent = PEN[S.pen] || S.pen;
+    $("kv-pos").textContent = `u ${fmt(S.u)} · v ${fmt(S.v)} mm`;
+    $("kv-press").textContent = `${S.press_mm.toFixed(1)} mm`;
+    const temps = Object.values(S.temps || {});
+    const mt = temps.length ? Math.max(...temps) : null;
+    $("kv-temp").textContent = mt == null ? "—" : `${mt} °C`;
+    $("kv-temp").style.color = mt != null && mt > S.max_temp ? "var(--danger)" : "";
+    $("press-adj").textContent = `本次 ${S.press_adj_mm >= 0 ? "+" : ""}${S.press_adj_mm.toFixed(1)} mm`;
+    if ($("hud-pen")) {
+      $("hud-pen").textContent = S.pen === "down" ? "落下" : (S.pen === "up" ? "抬起" : "半空");
+      $("hud-pen").className = S.pen === "down" ? "pen-down" : "";
+      $("hud-u").textContent = fmt(S.u); $("hud-v").textContent = fmt(S.v);
+    }
+    const lg = $("logs"); const atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 4;
+    lg.textContent = (S.logs || []).join("\n");
+    if (atBottom) lg.scrollTop = lg.scrollHeight;
+  }
+  const busy = !ok || !!S.busy || sending;
+  const powered = ok && S.powered;
+  document.querySelectorAll(".mv, #btn-center, #btn-goto, #btn-press-light, #btn-press-heavy").forEach(b => b.disabled = busy || !powered);
+  $("btn-pen-up").disabled = busy || !powered || S.pen === "up";
+  $("btn-pen-down").disabled = busy || !powered || S.pen === "down";
+  $("btn-pen-up").classList.toggle("on", ok && S.pen === "up");
+  $("btn-pen-down").classList.toggle("on", ok && S.pen === "down");
+  $("btn-start").disabled = busy;
+  $("btn-start").textContent = powered ? "抬笔 · 回中心" : "上电 · 到中心";
+  $("btn-rest").disabled = busy || !powered;
+  document.querySelectorAll("#steps button").forEach(b => {
+    const on = +b.dataset.step === step;
+    b.classList.toggle("on", on); b.setAttribute("aria-checked", on);
+  });
+  document.querySelectorAll(".mv").forEach(b => {
+    const name = b.textContent.replace(/\s+/g, "").replace(/^./, "");   // 去掉箭头 -> 「左前」「前」…
+    const label = `${name} ${b.querySelector(".ar").textContent} 移动 ${step} mm${S && S.pen === "down" ? "（画线）" : ""}`;
+    if (b.getAttribute("aria-label") !== label) { b.setAttribute("aria-label", label); b.title = label; }
+  });
+  drawMap();
+}
+const fmt = (x) => (x >= 0 ? "+" : "") + (+x).toFixed(1);
+const fmtS = (s) => s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
+
+// ------------------------------------------------------------------ 按钮
+document.querySelectorAll("[data-cmd]").forEach(b => b.addEventListener("click", () => api(b.dataset.cmd)));
+document.querySelectorAll(".mv").forEach(b => b.addEventListener("click", () => move(+b.dataset.du, +b.dataset.dv)));
+document.querySelectorAll("[data-press]").forEach(b => b.addEventListener("click", () => api("press", { mm: +b.dataset.press })));
+document.querySelectorAll("#steps button").forEach(b => b.addEventListener("click", () => setStep(+b.dataset.step)));
+$("btn-stop").addEventListener("click", () => api("stop"));
+$("btn-goto").addEventListener("click", () => api("goto", { u: +$("in-u").value || 0, v: +$("in-v").value || 0 }));
+
+function move(du, dv) {
+  if (du && dv) { const k = step / Math.SQRT2; api("move", { du: du * k, dv: dv * k }); }
+  else api("move", { du: du * step, dv: dv * step });
+}
+function setStep(s) { step = s; localStorage.setItem("step", s); render(); }
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); api("stop"); return; }
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.repeat) return;
+  const k = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (k) { e.preventDefault(); if (S && S.powered && !S.busy) move(...k); return; }
+  if (e.key === " ") { e.preventDefault(); if (S && S.powered) api(S.pen === "down" ? "pen_up" : "pen_down"); return; }
+  if (e.key === "h" || e.key === "H") { api("center"); return; }
+  const steps = { "1": 1, "2": 2, "3": 5, "4": 10, "5": 20 };
+  if (steps[e.key]) setStep(steps[e.key]);
+});
+
+// ------------------------------------------------------------------ 小地图
+const map = $("map");
+let mapT = null;   // {s, ox, oy}
+function drawMap() {
+  const c = map, g = c.getContext("2d");
+  const dpr = window.devicePixelRatio || 1, W = c.clientWidth || 400, H = Math.round(W * 0.62);
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = W * dpr; c.height = H * dpr; c.style.height = H + "px"; }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!S) return;
+  const box = S.box, us = box.map(p => p[0]), vs = box.map(p => p[1]);
+  const umin = Math.min(...us) - 8, umax = Math.max(...us) + 8, vmin = Math.min(...vs) - 8, vmax = Math.max(...vs) + 8;
+  const s = Math.min(W / (umax - umin), (H - 16) / (vmax - vmin));
+  const ox = W / 2 - s * (umin + umax) / 2, oy = (H - 16) / 2 + s * (vmin + vmax) / 2 + 2;
+  mapT = { s, ox, oy };
+  const X = (u) => ox + s * u, Y = (v) => oy - s * v;
+  // 网格 10 mm
+  g.strokeStyle = "#1c222c"; g.lineWidth = 1;
+  for (let u = Math.ceil(umin / 10) * 10; u <= umax; u += 10) { g.beginPath(); g.moveTo(X(u), Y(vmin)); g.lineTo(X(u), Y(vmax)); g.stroke(); }
+  for (let v = Math.ceil(vmin / 10) * 10; v <= vmax; v += 10) { g.beginPath(); g.moveTo(X(umin), Y(v)); g.lineTo(X(umax), Y(v)); g.stroke(); }
+  // 中心十字
+  g.strokeStyle = "#39414f"; g.beginPath(); g.moveTo(X(-5), Y(0)); g.lineTo(X(5), Y(0)); g.moveTo(X(0), Y(-5)); g.lineTo(X(0), Y(5)); g.stroke();
+  // 安全框
+  g.setLineDash([5, 4]); g.strokeStyle = "#6b7587"; g.beginPath();
+  box.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.closePath(); g.stroke(); g.setLineDash([]);
+  // 轨迹（线宽按 ~1.5 mm 画，便于看清）
+  g.strokeStyle = "#ffd166"; g.fillStyle = "#ffd166"; g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(2, s * 1.5);
+  (S.trail || []).forEach(st => {
+    if (!st.length) return;
+    if (st.length === 1) { g.beginPath(); g.arc(X(st[0][0]), Y(st[0][1]), g.lineWidth / 2, 0, 7); g.fill(); return; }
+    g.beginPath(); st.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke();
+  });
+  // 当前位置
+  const px = X(S.u), py = Y(S.v);
+  g.lineWidth = 2; g.strokeStyle = S.pen === "down" ? "#ff5d62" : "#6aa8ff";
+  g.beginPath(); g.arc(px, py, 7, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(px - 11, py); g.lineTo(px + 11, py); g.moveTo(px, py - 11); g.lineTo(px, py + 11); g.stroke();
+  // 方向标注
+  g.fillStyle = "#98a1b0"; g.font = "12px 'Microsoft YaHei UI', sans-serif"; g.textAlign = "center";
+  g.fillText("↑ 前（远离机械臂）", W / 2, 12);
+  g.fillText("↓ 机械臂这边", W / 2, H - 3);
+}
+map.addEventListener("click", (e) => {
+  if (!S || !S.powered || S.busy || !mapT) return;
+  const r = map.getBoundingClientRect();
+  const u = (e.clientX - r.left - mapT.ox) / mapT.s, v = (mapT.oy - (e.clientY - r.top)) / mapT.s;
+  api("goto", { u: Math.round(u * 2) / 2, v: Math.round(v * 2) / 2 });
+});
+window.addEventListener("resize", render);
+
+// ------------------------------------------------------------------ 相机（服务端读，全部显示）
+const pane = $("cam-pane");
+let cams = [];
+async function initCams() {
+  try { cams = (await (await fetch("/api/cameras", { cache: "no-store" })).json()).cameras || []; }
+  catch (e) { cams = []; }
+  if (!cams.length) { $("cam-none").textContent = "没有找到外接相机：检查 USB 线，然后刷新网页"; return; }
+  pane.innerHTML = "";
+  cams.forEach((c, k) => {
+    const t = document.createElement("div");
+    t.className = "tile"; t.setAttribute("aria-label", `相机 ${c.id + 1}：${c.label}`);
+    t.innerHTML = `<div class="tile-bar"><b>相机 ${c.id + 1}：${c.label}</b><span class="name">${c.name}</span>
+        <button data-rot="${c.id}">旋转 90°</button><button data-mirror="${c.id}">镜像</button></div>
+      <div class="tile-view"><img alt="相机 ${c.id + 1}（${c.label}）实时画面"><div class="tile-msg" hidden></div>
+      ${k === 0 ? '<div id="cam-hud">笔 <span id="hud-pen">—</span> · u <span id="hud-u">—</span> · v <span id="hud-v">—</span> mm</div>' : ""}</div>`;
+    pane.appendChild(t);
+    const img = t.querySelector("img"), msg = t.querySelector(".tile-msg");
+    const load = () => { img.src = `/api/cam/${c.id}.mjpg?t=${Date.now()}`; };
+    img.onload = () => { msg.hidden = true; };
+    img.onerror = () => { msg.hidden = false; msg.textContent = "画面断了，3 秒后重连…"; setTimeout(load, 3000); };
+    t._load = load; load();
+  });
+  pane.querySelectorAll("[data-rot]").forEach(b => b.onclick = () => setView(+b.dataset.rot, "rot"));
+  pane.querySelectorAll("[data-mirror]").forEach(b => b.onclick = () => setView(+b.dataset.mirror, "mirror"));
+  layoutCams(); render();
+}
+async function setView(id, what) {
+  const c = cams.find(x => x.id === id);
+  const body = what === "rot" ? { cam: id, rot: (c.rot + 90) % 360 } : { cam: id, mirror: !c.mirror };
+  const j = await (await fetch("/api/view", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  if (j.ok) Object.assign(c, j.camera); else toast(j.error, true);
+}
+function layoutCams() {      // 很宽就左右排，否则上下排
+  const n = Math.max(1, cams.length), wide = pane.clientWidth / Math.max(1, pane.clientHeight) > 1.6 * n;
+  pane.style.gridTemplateColumns = wide ? `repeat(${n}, 1fr)` : "1fr";
+  pane.style.gridTemplateRows = wide ? "1fr" : `repeat(${n}, minmax(0, 1fr))`;
+}
+window.addEventListener("resize", layoutCams);
+initCams();
+render();
+</script>
+</body>
+</html>
