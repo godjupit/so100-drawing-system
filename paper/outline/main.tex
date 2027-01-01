@@ -1,0 +1,201 @@
+% !TEX program = xelatex
+% SO-100 机械臂绘图系统 · 大纲
+% 依赖 ElegantPaper 与中文 TeX 环境。在文件所在目录运行两次 xelatex main.tex。
+\documentclass[lang=cn,a4paper,newtx]{elegantpaper}
+\usepackage{float}
+\SetSymbolFont{operators}{normal}{OT1}{ntxtlf}{m}{n}
+\SetMathAlphabet{\mathbf}{normal}{OT1}{ntxtlf}{b}{n}
+\definecolor{captionink}{HTML}{4B4B4B}
+\DeclareCaptionFont{reportcaption}{\fontsize{8}{10}\selectfont\color{captionink}}
+\captionsetup{font=reportcaption,labelfont=bf,textfont=normalfont}
+\newcommand{\figurenote}[1]{\par\smallskip{\raggedright\fontsize{7.5}{9.5}\selectfont\color{captionink}#1\par}}
+\title{基于分层控制架构的机械臂绘图系统设计与实现}
+\author{\fontsize{12}{15}\selectfont 学号\enspace \underline{\hspace{22mm}}\qquad 姓名\enspace \underline{\hspace{17mm}}}
+\date{}
+\IfFontExistsTF{Consolas}
+  {\setmonofont{Consolas}}
+  {\setmonofont{lmmono10-regular.otf}}
+
+\geometry{top=16mm,bottom=18mm,left=21mm,right=21mm,footskip=10mm}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+\hypersetup{hidelinks,bookmarksdepth=3}
+\linespread{1.30}
+\setlength{\parskip}{4pt}
+\setlength{\intextsep}{5pt}
+\captionsetup{labelsep=quad,skip=4pt}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}
+  {7pt}{3pt}{\normalfont\Large\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}
+  {4pt}{2pt}{\normalfont\large\bfseries}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{\z@}
+  {4pt}{2pt}{\normalfont\normalsize\bfseries}}
+\renewcommand{\@seccntformat}[1]{\csname the#1\endcsname\enspace}
+\renewcommand{\@maketitle}{\begin{center}
+{\LARGE\bfseries\@title\par}\vspace{5pt}
+{\@author\par}\end{center}}
+\makeatother
+\pagestyle{plain}
+\usepackage{booktabs}
+\newcommand{\panel}[3]{\begin{minipage}[c]{.319\linewidth}\centering
+ \parbox[c][#1][c]{\linewidth}{\centering #2}\par\vspace{2pt}
+ {\fontsize{8}{10}\selectfont #3}\end{minipage}}
+\newcommand{\shot}[2]{\includegraphics[width=.97\linewidth,height=#2,keepaspectratio]{figures/#1}}
+\newcommand{\upright}[1]{\rotatebox[origin=c]{180}{\includegraphics[width=.96\linewidth]{figures/#1}}}
+\begin{document}
+\raggedbottom
+\maketitle
+\thispagestyle{plain}
+\begingroup
+\fontsize{10.5}{13.8}\selectfont
+\setlength{\parskip}{4pt}
+
+
+\section*{摘要}
+
+本文基于 SO-100 机械臂搭建绘图系统，分别采用离线线稿规划和 SkyDive 视觉引导生成笔画。底层控制器通过深度阶梯标定确定行笔高度，并根据关节编码器读数修正笔尖的水平位置。在半径为 8~mm 的圆周跟踪实验中，开环的水平跟踪均方根误差为 6.36~mm，两次闭环结果分别为 1.23~mm 和 1.08~mm。实拍可见窗框倾斜和局部墨迹偏淡。
+
+\noindent{\bfseries 关键词}\quad 机械臂绘图　轨迹规划　闭环控制　视觉引导
+
+\section{引言}
+
+机械臂沿同一条目标轨迹运动时，笔尖下压过浅会使线条断续，下压过深又会增加纸面摩擦。即使关节按指令到达目标位置，笔杆弯曲仍可能使纸面墨迹偏离预期。因此，评价绘图效果需要同时考察运动轨迹和纸面墨迹。
+
+本文将绘图任务分为笔画规划和运动执行两层。上层确定每一笔的起点、路径和终点，底层负责落笔、连续行笔与抬笔。实验依次考察落笔深度、水平跟踪误差和两种规划方式下的成图效果。
+
+\section{相关工作}
+
+机械臂绘图涉及路径规划、笔尖与纸面的接触控制以及对绘图内容的理解。按生成路径和控制动作的方式，相关研究可分为以下五类。
+
+\subsection{基于模型的控制与规划}
+
+传统范式采用“图像特征提取—路径规划—动力学建模—底层伺服”的模块化流水线。系统在前端将图像转为矢量轨迹（如 e-David），在后端结合逆运动学完成物理执行。该范式精度高、可解释性强且接触安全，但强依赖精确标定与物理建模，一旦更换笔具或面对开放语义指令便难以泛化。
+
+\subsection{模仿学习与视觉运动策略}
+
+模仿学习方法跳过显式物理建模，直接从专家示范数据中学习“视觉观测到连续动作”的端到端映射。代表工作包括采用动作分块抑制误差累积的 ACT，以及用条件去噪建模多模态平滑轨迹的 Diffusion Policy / DP3。此类策略能自然处理复杂的非线性接触并输出平滑运笔，但高质量真机遥操作数据采集成本高，且缺乏高层语义理解与全局构图意识，在长程绘图中易出现比例漂移。
+
+\clearpage
+
+\subsection{基于语言与视觉语言模型的分层控制}
+
+分层控制框架以大语言或视觉语言模型作为高层大脑，负责任务拆解、代码生成或空间约束推理，同时将底层执行交由校准后的运动原语完成（如 Code as Policies、ReKep 以及面向分步矢量草图的 SketchAgent）。该范式具备极强的零样本语义理解与多轮交互能力，但基础模型缺乏底层物理接地，直接预测坐标或下压力度时易产生幻觉，最终绘图质量受限于底层原语精度，且多轮视觉评估延迟较高。近期，随着以 OpenAI SkyDive 为代表的低延迟、全双工电脑操作智能体（CUA）的出现，研究者开始探索将其迁移为机器人操作智能体（Robot-Use Agent, RUA）。例如，PyRUA、SkyRUA 等开源框架通过向智能体暴露实时摄像头画面与标准化控制接口，使 CUA 能够在无需任何机器人示教训练的情况下实现零样本物理操控。
+
+\subsection{视觉语言动作模型（VLA）}
+
+VLA 模型通过在多模态语料与跨本体机器人轨迹上联合训练，将预训练 VLM 直接扩展为输出底层动作的端到端策略。为克服早期离散动作量化（如 RT-2、OpenVLA）带来的轨迹抖动，近期工作引入了连续动作解码头（如基于流匹配的 $\pi_0$）或“低频推理 + 高频伺服”的快慢双系统架构（如 GR00T N1）。VLA 打通了语义与控制的接口断层，但在亚毫米级长线条绘制上仍易受推理频率与视觉分辨率制约，且微调数据门槛较高。
+
+\subsection{基于世界模型的预测控制}
+
+世界模型方法通过学习环境状态转移规律 $p(o_{t+1}\mid o_{\leq t},a_t)$，使机械臂在落笔前能够先在隐空间或仿真画布中推演动作后果。代表工作包括通用潜空间动力学模型 DayDreamer，以及在绘画领域构建可微 Real2Sim2Real 画布渲染器的 FRIDA / CoFRIDA。该范式天然契合绘画“落笔不可逆”的物理特性，支持前瞻优化与视觉闭环重规划，但其瓶颈在于视觉生成效果与真实笔锋摩擦、渗墨物理之间存在脱节，且在线推演计算开销较大。
+
+\subsection{方法比较与方案选择}
+
+上述方法在控制精度、任务适应性和部署成本之间各有取舍。模型控制便于标定和复现实验，模仿学习和视觉语言动作模型依赖示教数据或模型微调，世界模型还需要预测笔尖接触纸面后产生的墨迹。对于已有运动控制接口的 SO-100 机械臂，分层控制便于分别检查规划路径和实际执行结果。
+
+因此，本文保留基于运动学的底层控制器，将移动、落笔与抬笔封装为带工作空间限制的操作。上层既可以按已有线稿预先生成笔画，也可以由 SkyDive 根据相机画面逐步调用这些操作。
+
+\clearpage
+
+\section{系统设计与运动控制}
+
+\subsection{分层架构与笔画规划}
+
+在线稿模式下，系统将轮廓采样为有序点列，简化并拼接相邻线段，再根据笔画端点间的距离安排绘制顺序，减少抬笔后的空行程。在视觉引导模式下，SkyDive 通过桌面相机观察纸面布局，通过夹爪相机查看笔尖附近的状态，并调用控制台完成移动、落笔和抬笔。
+
+两种模式共用底层运动控制器。控制器根据笔画路径和落笔高度生成目标笔尖坐标，在水平面内叠加补偿后进行逆运动学求解，再向舵机同步下发关节目标。每个周期结束时，控制器读取 1 至 4 号舵机的编码器，通过正运动学估算笔尖位置，更新下一周期的补偿量。
+
+\subsection{纸面高度与落笔深度标定}
+
+更换或重新固定笔具后，系统在不同高度依次绘制等长短线。将首次出墨的高度作为纸面参考值，再根据连续出墨的位置选取下压量。行笔时，从纸面参考高度减去下压量得到目标高度 Z。抬笔时，笔尖移至纸面上方，再转移到下一笔的起点。
+
+\subsection{笔尖水平位置补偿}
+
+笔尖的水平指令由目标位置、方向前馈、累积纠偏和比例修正共同确定。高度 Z 由落笔和抬笔过程单独控制。
+
+\begin{center}
+{\small 水平指令位置 $=$ 目标位置 $+$ 方向前馈（FF）$+$ 累积纠偏（I）$+$ 比例修正（P）}
+\end{center}
+
+方向前馈根据相邻目标点的运动方向预先修正摩擦引起的滞后。累积纠偏以预先测得的偏移量为初值，行笔时按误差逐周期更新。为避免持续累积导致修正过大，两个水平轴的累积量均限制在各自初值上下 4~mm 的范围内。
+
+常规行笔时，比例系数为 0。到达笔画终点后，控制器在短暂停留和慢速抬笔阶段将比例系数设为 0.5，根据本阶段上一周期的水平误差及时修正末端偏移，减少收笔时的拖尾。切换阶段时保留累积纠偏量，比例项使用的上一周期误差则重新置零。
+
+\subsection{轨迹插值与平滑执行}
+
+关节空间的起停运动采用三次插值，使规划速度在起点和终点降为零。连续行笔时，控制器按目标速度和更新频率细分轨迹，避免机械臂在每个采样点停下后再启动。
+
+当行笔速度为 20~mm/s、控制频率为 50~Hz 时，系统每隔 20~ms 更新一次目标，相邻目标点的间距不超过 0.4~mm。逆运动学求解以上一次的关节角解为初值，减小相邻轨迹点之间的关节姿态突变。
+
+\clearpage
+
+\section{实验结果与分析}
+
+\subsection{深度阶梯落笔标定}
+
+本实验以橙色马克笔为例，记录首次出墨和连续出墨对应的笔尖高度，进而确定正式行笔的下压量。
+
+机械臂依次绘制 10 条长 8~mm 的短线，相邻短线间隔 4~mm。笔尖目标高度从 \ensuremath{-}42.0~mm 开始，每绘制一条降低 1.5~mm，直至 \ensuremath{-}55.5~mm。
+
+\begin{table}[H]\centering\small
+\caption{橙色马克笔深度阶梯标定结果}\label{tab:depth}
+\renewcommand{\arraystretch}{1.24}
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}cccc@{}}\toprule
+标定项目 & 对应测试线 & 目标高度 Z（mm） & 相对下压量（mm） \\
+\midrule
+首次出墨 & 第 5 条 & \ensuremath{-}48.0 & 0.0 \\
+连续出墨 & 第 8 条 & \ensuremath{-}52.5 & 4.5 \\
+正式行笔 & 由第 8 条上调 1~mm & \ensuremath{-}51.5 & 3.5 \\
+\bottomrule\end{tabular*}
+\end{table}
+
+如表~\ref{tab:depth} 所示，第 5 条短线首次出墨，第 8 条短线开始连续出墨，两者的高度相差 4.5~mm。为减小笔杆弯曲和纸面摩擦，将第 8 条线对应的高度上调 1~mm，得到行笔高度 \ensuremath{-}51.5~mm，即相对首次出墨位置下压 3.5~mm。
+
+\subsection{开环与闭环圆周跟踪误差对比}
+
+本实验比较笔尖水平位置外环关闭和开启时的跟踪误差。开环时只记录编码器读数，闭环时还根据读数修正后续的笔尖目标位置。
+
+目标圆半径为 8~mm，每组取 144 个同步采样点。将正运动学估算的笔尖位置与同一时刻的目标位置配对，对水平距离的平方取平均后开平方，得到均方根误差（RMSE）。
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/circle}
+\caption{开环与闭环圆周跟踪结果（各图以对应目标圆心为原点）}\label{fig:circle}
+\end{figure}
+
+图~\ref{fig:circle} 中，开环轨迹整体向左偏移，RMSE 为 6.36~mm。两次闭环轨迹更接近目标圆，RMSE 分别为 1.23~mm 和 1.08~mm。由于三次实验的圆心位置不同，机械臂姿态也可能影响结果。该指标反映编码器估算的跟踪误差，纸面墨迹偏差仍需单独测量。
+
+\clearpage
+
+\subsection{基于线稿规划的绘图效果}
+
+在方框与圆的组合图形、猫轮廓两项绘制任务中，水平跟踪 RMSE 分别为 0.74~mm 和 0.99~mm。为观察多笔画衔接和局部细节，另选带有门窗的房屋线稿进行实拍对照。
+
+\begin{figure}[H]\centering
+\panel{49mm}{\shot{target}{49mm}}{（a）目标线稿}\hfill%
+\panel{49mm}{\shot{drawing}{49mm}}{（b）机械臂行笔}\hfill%
+\panel{49mm}{\upright{house}}{（c）纸面成图}
+\caption{房屋目标线稿、机械臂绘制过程与纸面成图}\label{fig:house}
+\end{figure}
+
+图~\ref{fig:house} 中，黑笔绘制的屋顶与墙体相接，阁楼圆窗、四格窗和门把手均可辨认。与目标线稿相比，窗框略有倾斜，烟囱顶边墨迹较淡。
+
+\subsection{基于 SkyDive 视觉引导的绘图效果}
+
+通过控制台记录和橙色马克笔的实拍画面，核对房屋首笔的执行效果。
+
+\begin{figure}[H]\centering
+\panel{49mm}{\shot{console}{49mm}}{（a）双相机与控制台}\hfill%
+\panel{49mm}{\shot{orange}{49mm}}{（b）首笔绘制过程}\hfill%
+\panel{49mm}{\upright{outline}}{（c）首笔纸面墨迹}
+\caption{SkyDive 双相机界面与房屋首笔绘制结果}\label{fig:skydive}
+\end{figure}
+
+图~\ref{fig:skydive}（a）为待机界面。首笔含 9 段直线，用时 31~s。实拍可见屋顶和门洞，门洞左侧墨迹偏淡。后续 8 笔仅有指令记录，无法核对墨迹。
+
+\section{结论}
+
+经标定，橙色马克笔的下压量为 3.5~mm。两次闭环画圆的跟踪误差均低于开环记录，但纸面仍有局部出墨偏淡的现象。后续可在同一圆心重复测试，并将实拍图与线稿对齐，分别测量轨迹偏移和断墨长度。
+
+\par\endgroup
+\end{document}
